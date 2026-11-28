@@ -1,0 +1,14 @@
+# Virtual environment
+.venv/
+
+# Hugging Face model and dataset cache (qbench points HF_HOME here)
+hf_cache/
+
+# Exported and quantised ONNX models
+*.onnx
+*.onnx.data
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
