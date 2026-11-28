@@ -1,0 +1,13 @@
+# CPU-only PyTorch wheels (no CUDA download). Works on Windows and Linux.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+transformers==5.24.1
+datasets==5.2.0
+onnx==1.23.2
+# Required by torch.onnx.export, whose default exporter (dynamo=True) uses it.
+onnxscript==0.7.2
+onnxruntime==1.32.0
+numpy==2.5.5
+pandas==3.1.1
+matplotlib==3.11.2
+psutil==7.2.2
