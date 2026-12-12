@@ -12,7 +12,17 @@ How much faster and smaller does a transformer text classifier become on a lapto
 
 ## Method
 
-_To be written._ Four variants (PyTorch FP32, PyTorch dynamic INT8, ONNX Runtime FP32, ONNX Runtime dynamic INT8) of `distilbert-base-uncased-finetuned-sst-2-english`, evaluated on the 872-sentence SST-2 validation set.
+_To be written._ Five variants of `distilbert-base-uncased-finetuned-sst-2-english`, evaluated on the 872-sentence SST-2 validation set:
+
+| Variant | What it is |
+|---|---|
+| `torch-fp32` | PyTorch, 32-bit floats |
+| `torch-int8` | PyTorch, dynamic INT8 on the Linear layers |
+| `onnx-fp32` | ONNX Runtime, 32-bit, exported with `torch.onnx.export` |
+| `onnx-int8` | ONNX Runtime, dynamic INT8 with its default operations (Linear layers and word embeddings) |
+| `onnx-int8-matmul` | ONNX Runtime, dynamic INT8 on the Linear layers only, matching `torch-int8` |
+
+Model size is the size of the weights on disk. The tokenizer, which every variant needs as well, adds about 0.7 MB.
 
 ## Results
 
@@ -28,11 +38,20 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-The model and dataset are cached in `hf_cache/`, which is not committed. The benchmark script is still to be written.
+Accuracy and size on disk of all five variants (writes `results/accuracy.csv`):
+
+```powershell
+.\.venv\Scripts\python.exe scripts\export_onnx.py     # builds the ONNX models in onnx_models/ and checks them
+.\.venv\Scripts\python.exe scripts\eval_accuracy.py
+```
+
+The model and dataset are cached in `hf_cache/`, and the ONNX models in `onnx_models/`; neither is committed. The timing script is still to be written.
 
 ## Limitations
 
-_To be written._
+_To be completed._
+
+- PyTorch INT8 uses `torch.ao.quantization.quantize_dynamic`, which is deprecated in recent PyTorch releases (its successor is the separate torchao library). It still works in the pinned PyTorch 2.15, and its deprecation warnings are silenced.
 
 ## References
 
