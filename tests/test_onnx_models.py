@@ -104,6 +104,14 @@ def test_predict_runs_onnx_variant(exported, tiny_batch):
     assert predict(OnnxClassifier(make_session(fp32_path)), tiny_batch, batch_size=3) == expected
 
 
+def test_onnx_classifier_ignores_token_type_ids_like_torch(exported, tiny_batch):
+    # The real tokenizer returns token_type_ids too; DistilBERT does not use them.
+    model, fp32_path, _ = exported
+    enc = {**tiny_batch, "token_type_ids": torch.zeros_like(tiny_batch["input_ids"])}
+    expected = predict(model, enc, batch_size=4)
+    assert predict(OnnxClassifier(make_session(fp32_path)), enc, batch_size=4) == expected
+
+
 def test_size_on_disk_includes_external_data(tmp_path):
     (tmp_path / "m.onnx").write_bytes(b"x" * 10)
     assert onnx_size_on_disk_bytes(tmp_path / "m.onnx") == 10

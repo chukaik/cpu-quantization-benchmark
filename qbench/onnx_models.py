@@ -136,7 +136,15 @@ class OnnxClassifier:
     def __init__(self, session):
         self.session = session
 
-    def __call__(self, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> _Output:
+    def __call__(
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        token_type_ids: torch.Tensor | None = None,
+    ) -> _Output:
+        # The tokenizer also returns token_type_ids. DistilBERT has no segment
+        # embeddings, so the PyTorch model ignores them and the exported graph
+        # has no such input: they are accepted here and ignored the same way.
         feeds = {
             "input_ids": input_ids.numpy().astype(np.int64, copy=False),
             "attention_mask": attention_mask.numpy().astype(np.int64, copy=False),
