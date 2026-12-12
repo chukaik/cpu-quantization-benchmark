@@ -1,8 +1,8 @@
 """Accuracy and size on disk of each variant on the SST-2 validation set.
 
 Usage (from the repository root):
-    python scripts/export_onnx.py      # once, to build the two ONNX models
-    python scripts/eval_accuracy.py    # all four variants
+    python scripts/export_onnx.py      # once, to build the three ONNX models
+    python scripts/eval_accuracy.py    # all five variants
 
     python scripts/eval_accuracy.py --variants torch-fp32 onnx-fp32
 
@@ -37,9 +37,8 @@ from qbench.models import (  # noqa: E402
     size_on_disk_bytes,
 )
 from qbench.onnx_models import (  # noqa: E402
-    FP32_FILENAME,
-    INT8_FILENAME,
     ONNX_DIR,
+    ONNX_FILES,
     ONNX_VARIANTS,
     OnnxClassifier,
     make_session,
@@ -47,7 +46,6 @@ from qbench.onnx_models import (  # noqa: E402
 )
 
 ALL_VARIANTS = TORCH_VARIANTS + ONNX_VARIANTS
-ONNX_FILES = {"onnx-fp32": FP32_FILENAME, "onnx-int8": INT8_FILENAME}
 
 
 def load_variant(name: str, fp32: torch.nn.Module | None, onnx_dir: Path):
@@ -94,7 +92,7 @@ def main(argv: list[str] | None = None) -> None:
             }
         )
         print(
-            f"{name:<12} accuracy {acc:.4f} ({correct}/{len(examples.labels)})  "
+            f"{name:<16} accuracy {acc:.4f} ({correct}/{len(examples.labels)})  "
             f"size {size / 1e6:6.1f} MB  ({elapsed:.1f} s)"
         )
 
