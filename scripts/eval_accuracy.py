@@ -1,9 +1,16 @@
 """Accuracy and size on disk of each variant on the SST-2 validation set.
 
 Usage (from the repository root):
-    python scripts/eval_accuracy.py --variants torch-fp32 torch-int8
+    python scripts/export_onnx.py      # once, to build the two ONNX models
+    python scripts/eval_accuracy.py    # all four variants
+
+    python scripts/eval_accuracy.py --variants torch-fp32 onnx-fp32
 
 Prints one line per variant and writes results/accuracy.csv.
+
+Size on disk: for the PyTorch variants, the saved state dict; for the ONNX
+variants, the .onnx file (plus its external-data file, if any).
+ONNX Runtime sessions use the CPU execution provider.
 """
 
 from __future__ import annotations
@@ -29,24 +36,48 @@ from qbench.models import (  # noqa: E402
     load_tokenizer,
     size_on_disk_bytes,
 )
+from qbench.onnx_models import (  # noqa: E402
+    FP32_FILENAME,
+    INT8_FILENAME,
+    ONNX_DIR,
+    ONNX_VARIANTS,
+    OnnxClassifier,
+    make_session,
+    onnx_size_on_disk_bytes,
+)
+
+ALL_VARIANTS = TORCH_VARIANTS + ONNX_VARIANTS
+ONNX_FILES = {"onnx-fp32": FP32_FILENAME, "onnx-int8": INT8_FILENAME}
+
+
+def load_variant(name: str, fp32: torch.nn.Module | None, onnx_dir: Path):
+    """Return (model, size on disk in bytes) for the variant called ``name``."""
+    if name in TORCH_VARIANTS:
+        model = build_variant(name, fp32)
+        return model, size_on_disk_bytes(model)
+    path = onnx_dir / ONNX_FILES[name]
+    if not path.exists():
+        sys.exit(f"{path} not found: run scripts/export_onnx.py first")
+    return OnnxClassifier(make_session(path)), onnx_size_on_disk_bytes(path)
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--variants", nargs="+", choices=TORCH_VARIANTS, default=list(TORCH_VARIANTS))
+    parser.add_argument("--variants", nargs="+", choices=ALL_VARIANTS, default=list(ALL_VARIANTS))
     parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--onnx-dir", type=Path, default=ONNX_DIR)
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "results" / "accuracy.csv")
     args = parser.parse_args(argv)
 
     examples = load_sst2_validation()
     encodings = tokenize(load_tokenizer(), examples.sentences)
-    fp32 = load_fp32_model()
-    print(f"{MODEL_NAME}: {len(examples.labels)} sentences, {torch.get_num_threads()} threads")
+    needs_torch = any(name in TORCH_VARIANTS for name in args.variants)
+    fp32 = load_fp32_model() if needs_torch else None
+    print(f"{MODEL_NAME}: {len(examples.labels)} sentences, {torch.get_num_threads()} PyTorch threads")
 
     rows = []
     for name in args.variants:
-        model = build_variant(name, fp32)
-        size = size_on_disk_bytes(model)
+        model, size = load_variant(name, fp32, args.onnx_dir)
         start = time.perf_counter()
         preds = predict(model, encodings, batch_size=args.batch_size)
         elapsed = time.perf_counter() - start
