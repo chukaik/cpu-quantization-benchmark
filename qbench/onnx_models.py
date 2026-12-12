@@ -4,17 +4,21 @@ Per docs/SPEC.md:
 3. onnx-fp32: ONNX Runtime, 32-bit, from torch.onnx.export with dynamic batch
    and sequence dimensions.
 4. onnx-int8: ONNX Runtime with dynamic 8-bit quantisation
-   (onnxruntime.quantization.quantize_dynamic, QInt8 weights).
+   (onnxruntime.quantization.quantize_dynamic, QInt8 weights), with ONNX
+   Runtime's default choice of operations, which includes the word embeddings.
+5. onnx-int8-matmul: the same, but only the MatMuls (the Linear layers) are
+   quantised, so it matches torch-int8.
 
 Sessions always use the CPU execution provider.
 """
 
 from __future__ import annotations
 
+import tempfile
 import warnings
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping
+from typing import Mapping, Sequence
 
 import numpy as np
 import torch
@@ -26,8 +30,17 @@ from qbench import REPO_ROOT
 ONNX_DIR = REPO_ROOT / "onnx_models"
 FP32_FILENAME = "model-fp32.onnx"
 INT8_FILENAME = "model-int8.onnx"
+INT8_MATMUL_FILENAME = "model-int8-matmul.onnx"
 
-ONNX_VARIANTS = ("onnx-fp32", "onnx-int8")
+ONNX_VARIANTS = ("onnx-fp32", "onnx-int8", "onnx-int8-matmul")
+ONNX_FILES = {
+    "onnx-fp32": FP32_FILENAME,
+    "onnx-int8": INT8_FILENAME,
+    "onnx-int8-matmul": INT8_MATMUL_FILENAME,
+}
+
+# op_types_to_quantize for onnx-int8-matmul: only the Linear layers, like PyTorch INT8.
+MATMUL_ONLY = ("MatMul",)
 
 # Opset 18 is the lowest opset the default (dynamo-based) exporter targets, and
 # is fully supported by ONNX Runtime 1.32 and its quantiser.
@@ -85,13 +98,54 @@ def export_onnx(model: nn.Module, path: str | Path, opset: int = DEFAULT_OPSET) 
     return path
 
 
-def quantize_onnx_int8(fp32_path: str | Path, int8_path: str | Path) -> Path:
-    """Dynamically quantise the weights of an ONNX model to signed 8-bit integers."""
+def preprocess_for_quantization(fp32_path: str | Path, out_path: str | Path) -> Path:
+    """Run ONNX Runtime's recommended pre-processing before quantisation.
+
+    quant_pre_process does symbolic shape inference, graph optimisation (for
+    example fusing the operations of each LayerNorm and GELU into single
+    nodes) and ONNX shape inference. The result is still a 32-bit model.
+
+    auto_merge=True is needed: on the graph from the dynamo exporter, symbolic
+    shape inference otherwise stops with "Incomplete symbolic shape inference".
+    """
+    from onnxruntime.quantization.shape_inference import quant_pre_process
+
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    quant_pre_process(str(fp32_path), str(out_path), auto_merge=True)
+    return out_path
+
+
+def quantize_onnx_int8(
+    fp32_path: str | Path,
+    int8_path: str | Path,
+    op_types: Sequence[str] | None = None,
+    preprocess: bool = True,
+) -> Path:
+    """Dynamically quantise the weights of an ONNX model to signed 8-bit integers.
+
+    ``op_types=None`` keeps ONNX Runtime's default, which quantises every
+    supported operation, including the word-embedding lookup (Gather).
+    ``op_types=MATMUL_ONLY`` quantises only the MatMuls with weights, i.e.
+    the Linear layers, matching PyTorch's quantize_dynamic on nn.Linear.
+    With ``preprocess`` (the default), the model is first pre-processed as
+    ONNX Runtime's documentation recommends; the intermediate file is
+    deleted afterwards.
+    """
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
     int8_path = Path(int8_path)
     int8_path.parent.mkdir(parents=True, exist_ok=True)
-    quantize_dynamic(str(fp32_path), str(int8_path), weight_type=QuantType.QInt8)
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(fp32_path)
+        if preprocess:
+            source = preprocess_for_quantization(source, Path(tmp) / "preprocessed.onnx")
+        quantize_dynamic(
+            str(source),
+            str(int8_path),
+            op_types_to_quantize=list(op_types) if op_types is not None else None,
+            weight_type=QuantType.QInt8,
+        )
     return int8_path
 
 
