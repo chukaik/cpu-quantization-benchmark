@@ -4,7 +4,8 @@
 # Hugging Face model and dataset cache (qbench points HF_HOME here)
 hf_cache/
 
-# Exported and quantised ONNX models
+# Exported and quantised ONNX models (scripts/export_onnx.py writes to onnx_models/)
+onnx_models/
 *.onnx
 *.onnx.data
 

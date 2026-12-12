@@ -2,8 +2,7 @@ import pytest
 import torch
 
 
-@pytest.fixture
-def tiny_distilbert():
+def make_tiny_distilbert():
     """A tiny randomly initialised DistilBERT classifier: nothing is downloaded."""
     from transformers import DistilBertConfig, DistilBertForSequenceClassification
 
@@ -18,6 +17,11 @@ def tiny_distilbert():
         num_labels=2,
     )
     return DistilBertForSequenceClassification(config).eval()
+
+
+@pytest.fixture
+def tiny_distilbert():
+    return make_tiny_distilbert()
 
 
 @pytest.fixture

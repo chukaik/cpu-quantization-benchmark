@@ -1,10 +1,10 @@
-"""Building the model variants and measuring their size on disk.
+"""The two PyTorch variants and their size on disk.
 
-Implemented so far, per docs/SPEC.md:
+Per docs/SPEC.md:
 1. torch-fp32: PyTorch, 32-bit floats.
 2. torch-int8: PyTorch with dynamic 8-bit quantisation of the Linear layers.
 
-Still to come: the two ONNX Runtime variants.
+The two ONNX Runtime variants are in qbench.onnx_models.
 """
 
 from __future__ import annotations
